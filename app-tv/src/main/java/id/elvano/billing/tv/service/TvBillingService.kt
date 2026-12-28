@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 
 class TvBillingService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var server: io.ktor.server.engine.ApplicationEngine? = null
+    private var server: io.ktor.server.engine.EmbeddedServer<*, *>? = null
     private var advertiser: NsdAdvertiser? = null
 
     override fun onCreate() {
