@@ -7,58 +7,43 @@ import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
-import androidx.room.Room
-import id.elvano.billing.protocol.engine.SessionStateMachine
-import id.elvano.billing.tv.config.DataStoreTvConfigStore
-import id.elvano.billing.tv.data.SessionCheckpointStore
-import id.elvano.billing.tv.local.RoomTvStateCheckpointStore
-import id.elvano.billing.tv.local.TvBillingDatabase
-import id.elvano.billing.tv.network.TvWebSocketServer
 import id.elvano.billing.core.network.NsdAdvertiser
-import kotlinx.coroutines.*
+import id.elvano.billing.tv.config.TvConfigStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
 
 class TvBillingService : Service() {
+    private val controller: TvSessionController by inject()
+    private val configStore: TvConfigStore by inject()
+    private val advertiser: NsdAdvertiser by inject()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var server: io.ktor.server.engine.EmbeddedServer<*, *>? = null
-    private var advertiser: NsdAdvertiser? = null
-    private var database: TvBillingDatabase? = null
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
         startForeground(8080, notification())
         scope.launch {
-            val deviceConfig = DataStoreTvConfigStore(this@TvBillingService).get()
-            val db = Room.databaseBuilder(applicationContext, TvBillingDatabase::class.java, "elvano_tv_billing.db").build()
-            database = db
-            val checkpoint = RoomTvStateCheckpointStore(db, { android.os.SystemClock.elapsedRealtime() }, { System.currentTimeMillis() },
-                { android.provider.Settings.Global.getLong(contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0L) })
-            var saved = checkpoint.load(deviceConfig.unitId)
-            if (saved == null) {
-                val legacy = SessionCheckpointStore(this@TvBillingService).load().first
-                if (legacy != null) {
-                    checkpoint.save(legacy)
-                    saved = legacy
-                }
+            val config = configStore.get()
+            controller.startServer()
+            advertiser.start(config.unitId)
+            while (isActive) {
+                delay(1_000L)
+                controller.refreshNow()
             }
-            val machine = SessionStateMachine(saved?.unitId ?: deviceConfig.unitId)
-            if (saved != null) machine.restoreCheckpoint(saved)
-            val wsServer = TvWebSocketServer(machine, { "0000" }) { state ->
-                checkpoint.save(state)
-                if (state.finalized) checkpoint.archiveFinalizedSession(state)
-            }
-            server = wsServer.start()
-            advertiser = NsdAdvertiser(this@TvBillingService).also { it.start(saved?.unitId ?: deviceConfig.unitId) }
-            while (isActive) { delay(1_000L); wsServer.refreshNow() }
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
     override fun onBind(intent: Intent?): IBinder? = null
+
     override fun onDestroy() {
-        advertiser?.stop()
-        server?.stop(500, 1_000)
-        database?.close()
+        advertiser.stop()
         scope.cancel()
         super.onDestroy()
     }
