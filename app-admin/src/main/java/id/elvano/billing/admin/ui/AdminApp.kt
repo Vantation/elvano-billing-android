@@ -47,7 +47,7 @@ import id.elvano.billing.protocol.model.SessionEndReason
 import id.elvano.billing.protocol.model.SessionStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.koin.androidx.compose.koinInject
+import org.koin.compose.koinInject
 import java.util.UUID
 
 @Composable
