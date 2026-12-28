@@ -1,0 +1,73 @@
+name: Build Android APKs
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test and build debug APKs
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Generate Gradle wrapper
+        run: gradle wrapper --gradle-version 8.11.1 --distribution-type bin
+
+      - name: Run core protocol tests
+        run: ./gradlew :core-protocol:test
+
+      - name: Assemble debug APKs
+        run: ./gradlew :app-admin:assembleDebug :app-tv:assembleDebug
+
+      - name: Prepare admin APK
+        run: |
+          mkdir -p artifacts
+          apk="$(find app-admin/build/outputs/apk/debug -type f -name '*.apk' -print -quit)"
+          test -n "$apk"
+          cp "$apk" artifacts/elvano-admin-debug.apk
+
+      - name: Prepare TV APK
+        run: |
+          mkdir -p artifacts
+          apk="$(find app-tv/build/outputs/apk/debug -type f -name '*.apk' -print -quit)"
+          test -n "$apk"
+          cp "$apk" artifacts/elvano-tv-debug.apk
+
+      - name: Upload admin debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: elvano-admin-debug.apk
+          path: artifacts/elvano-admin-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload TV debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: elvano-tv-debug.apk
+          path: artifacts/elvano-tv-debug.apk
+          if-no-files-found: error
+          retention-days: 14
