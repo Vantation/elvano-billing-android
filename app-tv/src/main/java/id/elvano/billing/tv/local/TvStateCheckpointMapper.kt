@@ -7,6 +7,7 @@ object TvStateCheckpointMapper {
     fun toEntity(state: SessionState, nowElapsedMs: Long, nowEpochMs: Long): TvSessionCheckpointEntity {
         val remaining = state.currentRemainingMs(nowElapsedMs)
         val elapsed = state.currentElapsedMs(nowElapsedMs)
+        val active = state.status.isActiveRun
         return TvSessionCheckpointEntity(
             unitId = state.unitId, consoleType = state.consoleType, status = state.status, revision = state.revision,
             sessionId = state.sessionId, parentSessionId = state.parentSessionId, billingMode = state.billingMode,
@@ -14,8 +15,10 @@ object TvStateCheckpointMapper {
             adjustmentPriceIdr = state.adjustmentPriceIdr, totalPriceIdr = state.totalPriceIdr,
             initialDurationMinutes = state.initialDurationMinutes, totalPlannedDurationMinutes = state.totalPlannedDurationMinutes,
             openBillingMaxMinutes = state.openBillingMaxMinutes, startedAtEpochMs = state.startedAtEpochMs,
-            endedAtEpochMs = state.endedAtEpochMs, activeRunStartedElapsedMs = state.lastResumedAtElapsedRealtimeMs,
-            accumulatedActiveMs = if (state.status.isActiveRun) elapsed else state.accumulatedElapsedMs,
+            endedAtEpochMs = state.endedAtEpochMs,
+            deadlineElapsedMs = if (active) nowElapsedMs + remaining else null,
+            activeRunStartedElapsedMs = state.lastResumedAtElapsedRealtimeMs,
+            accumulatedActiveMs = if (active) elapsed else state.accumulatedElapsedMs,
             remainingMs = remaining, elapsedSessionMs = elapsed, warningStage = state.warningStage,
             endReason = state.endReason, recoveryReason = state.recoveryReason, paymentMethod = state.paymentMethod,
             bootCount = state.bootCount, finalized = state.finalized, lastCommandId = state.lastCommandId,
