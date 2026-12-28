@@ -2,7 +2,6 @@ package id.elvano.billing.tv
 
 import android.app.Application
 import androidx.room.Room
-import id.elvano.billing.protocol.engine.SessionStateMachine
 import id.elvano.billing.tv.config.DataStoreTvConfigStore
 import id.elvano.billing.tv.config.TvConfigStore
 import id.elvano.billing.tv.local.RoomTvStateCheckpointStore
@@ -23,8 +22,7 @@ class ElvanoTvApp : Application() {
                 single<TvConfigStore> { DataStoreTvConfigStore(androidContext()) }
                 single { RoomTvStateCheckpointStore(get(), { android.os.SystemClock.elapsedRealtime() }, { System.currentTimeMillis() },
                     { android.provider.Settings.Global.getLong(androidContext().contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0L) }) }
-                single { SessionStateMachine("UNIT-01") }
-                single { TvSessionController(get(), get(), get()) }
+                single { TvSessionController(get(), get()) }
                 single { NsdAdvertiser(androidContext()) }
             })
         }
