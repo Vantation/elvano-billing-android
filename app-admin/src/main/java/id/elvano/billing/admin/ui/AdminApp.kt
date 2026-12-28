@@ -15,6 +15,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.elvano.billing.admin.data.PairingStore
+import id.elvano.billing.admin.data.TransactionDatabase
+import id.elvano.billing.admin.data.TransactionEntity
+import androidx.room.Room
 import id.elvano.billing.admin.network.AdminDiscovery
 import id.elvano.billing.admin.network.UnitWsClient
 import id.elvano.billing.admin.security.PinAuthStore
@@ -31,6 +34,7 @@ fun AdminApp(context: Context) {
     val scope = rememberCoroutineScope()
     val auth = remember { PinAuthStore(context) }
     val pairing = remember { PairingStore(context) }
+    val database = remember { Room.databaseBuilder(context, TransactionDatabase::class.java, "elvano_transactions.db").build() }
     var ready by remember { mutableStateOf(false) }
     var loggedIn by remember { mutableStateOf(false) }
     var createPin by remember { mutableStateOf(false) }
@@ -67,7 +71,7 @@ fun AdminApp(context: Context) {
                     Button(onClick = { pairingOpen = true }) { Text("Pairing") }
                 }
                 LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(unitIds) { unit -> UnitCard(unit, clients[unit], addresses[unit]) }
+                    items(unitIds) { unit -> UnitCard(unit, clients[unit], addresses[unit], database) }
                 }
                 if (pairingOpen) PairingDialog(context, pairing, clients, addresses) { pairingOpen = false }
             }
@@ -76,7 +80,7 @@ fun AdminApp(context: Context) {
 }
 
 @Composable
-private fun UnitCard(unit: String, client: UnitWsClient?, address: String?) {
+private fun UnitCard(unit: String, client: UnitWsClient?, address: String?, database: TransactionDatabase) {
     val scope = rememberCoroutineScope()
     val status by (client?.status ?: remember { kotlinx.coroutines.flow.MutableStateFlow(UnitWsClient.Status.DISCONNECTED) }).collectAsState()
     val snapshot by (client?.snapshot ?: remember { kotlinx.coroutines.flow.MutableStateFlow<SessionSnapshot?>(null) }).collectAsState()
@@ -97,7 +101,29 @@ private fun UnitCard(unit: String, client: UnitWsClient?, address: String?) {
             withFrameNanos { }
         }
     }
-    fun send(payload: CommandPayload) { scope.launch { result = if (client?.sendCommand(payload) == true) "STATE ACK diterima" else "Menunggu ACK / timeout" } }
+    fun send(payload: CommandPayload) {
+        scope.launch {
+            val accepted = client?.sendCommand(payload) == true
+            result = if (accepted) "STATE ACK diterima" else "Menunggu ACK / timeout"
+            if (accepted) {
+                val eventType = when (payload) {
+                    is CommandPayload.Start -> "START"
+                    is CommandPayload.Extend -> "EXTEND"
+                    is CommandPayload.Reduce -> "REDUCE"
+                    is CommandPayload.Stop -> "STOP"
+                    is CommandPayload.Pause -> "PAUSE"
+                    is CommandPayload.Resume -> "RESUME"
+                    is CommandPayload.ResetToIdle -> "RESET_TO_IDLE"
+                    is CommandPayload.ConfirmRecovery -> "CONFIRM_RECOVERY"
+                }
+                database.transactions().append(TransactionEntity(
+                    UUID.randomUUID().toString(), unit,
+                    snapshot?.revision?.toString() ?: UUID.randomUUID().toString(), null,
+                    eventType, System.currentTimeMillis(), 0L, method.name, payload.toString()
+                ))
+            }
+        }
+    }
     Card(colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, Color.LightGray)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
