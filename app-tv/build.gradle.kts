@@ -4,11 +4,9 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
 }
-
 android {
     namespace = "id.elvano.billing.tv"
     compileSdk = libs.versions.compileSdk.get().toInt()
-
     defaultConfig {
         applicationId = "id.elvano.billing.tv"
         minSdk = libs.versions.minSdk.get().toInt()
@@ -16,31 +14,11 @@ android {
         versionCode = 1
         versionName = "1.0.0"
     }
-
-    buildFeatures {
-        compose = true
-    }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
-    packaging {
-        resources {
-            excludes += listOf(
-                "/META-INF/{AL2.0,LGPL2.1}",
-                "META-INF/INDEX.LIST",
-                "META-INF/io.netty.versions.properties"
-            )
-        }
-    }
+    buildFeatures { compose = true }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = "17" }
+    packaging { resources { excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/INDEX.LIST", "META-INF/io.netty.versions.properties") } }
 }
-
 dependencies {
     implementation(project(":core-protocol"))
     implementation(project(":core-network"))
@@ -63,4 +41,6 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.zxing.core)
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlin.test)
 }
