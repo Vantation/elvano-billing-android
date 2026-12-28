@@ -15,8 +15,7 @@ class RoomAdminLedgerRepository(private val database: AdminBillingDatabase) : Ad
 
     override suspend fun archiveFinalizedSnapshot(snapshot: WsMessage.StateSnapshot, clientId: String, nowEpochMs: Long): Result<Boolean> = runCatching {
         val s = snapshot.snapshot
-        val sessionId = s.sessionId?.takeIf { it.isNotBlank() }
-            ?: error("Snapshot belum memiliki sessionId")
+        val sessionId = s.sessionId?.takeIf { it.isNotBlank() } ?: error("Snapshot belum memiliki sessionId")
         val billingMode = requireNotNull(s.billingMode) { "Snapshot belum memiliki billingMode" }
         val endReason = requireNotNull(s.endReason) { "Snapshot belum memiliki endReason" }
         require(s.finalized && s.status.isFinal) { "Snapshot belum final" }
