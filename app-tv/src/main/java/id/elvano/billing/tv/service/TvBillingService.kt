@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.room.Room
 import id.elvano.billing.protocol.engine.SessionStateMachine
+import id.elvano.billing.tv.config.DataStoreTvConfigStore
 import id.elvano.billing.tv.data.SessionCheckpointStore
 import id.elvano.billing.tv.local.RoomTvStateCheckpointStore
 import id.elvano.billing.tv.local.TvBillingDatabase
@@ -27,11 +28,12 @@ class TvBillingService : Service() {
         createNotificationChannel()
         startForeground(8080, notification())
         scope.launch {
+            val deviceConfig = DataStoreTvConfigStore(this@TvBillingService).get()
             val db = Room.databaseBuilder(applicationContext, TvBillingDatabase::class.java, "elvano_tv_billing.db").build()
             database = db
             val checkpoint = RoomTvStateCheckpointStore(db, { android.os.SystemClock.elapsedRealtime() }, { System.currentTimeMillis() },
                 { android.provider.Settings.Global.getLong(contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0L) })
-            var saved = checkpoint.load("UNIT-01")
+            var saved = checkpoint.load(deviceConfig.unitId)
             if (saved == null) {
                 val legacy = SessionCheckpointStore(this@TvBillingService).load().first
                 if (legacy != null) {
@@ -39,14 +41,14 @@ class TvBillingService : Service() {
                     saved = legacy
                 }
             }
-            val machine = SessionStateMachine(saved?.unitId ?: "UNIT-01")
+            val machine = SessionStateMachine(saved?.unitId ?: deviceConfig.unitId)
             if (saved != null) machine.restoreCheckpoint(saved)
             val wsServer = TvWebSocketServer(machine, { "0000" }) { state ->
                 checkpoint.save(state)
                 if (state.finalized) checkpoint.archiveFinalizedSession(state)
             }
             server = wsServer.start()
-            advertiser = NsdAdvertiser(this@TvBillingService).also { it.start(saved?.unitId ?: "UNIT-01") }
+            advertiser = NsdAdvertiser(this@TvBillingService).also { it.start(saved?.unitId ?: deviceConfig.unitId) }
             while (isActive) { delay(1_000L); wsServer.refreshNow() }
         }
     }
