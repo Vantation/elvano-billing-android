@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.net.InetAddress
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 
 class TvWebSocketServer(
     private val machine: SessionStateMachine,
