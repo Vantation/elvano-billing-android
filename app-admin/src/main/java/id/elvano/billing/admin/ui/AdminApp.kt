@@ -27,6 +27,7 @@ import id.elvano.billing.admin.network.AdminConnectionManager
 import id.elvano.billing.admin.network.CommandSendResult
 import id.elvano.billing.admin.network.PairedUnitConfig
 import id.elvano.billing.admin.network.UnitRuntimeState
+import id.elvano.billing.admin.network.UnitWsClient
 import id.elvano.billing.admin.security.PinHasher
 import id.elvano.billing.core.network.PairingPayloadCodec
 import id.elvano.billing.core.network.NsdDiscoveryClient
@@ -193,7 +194,7 @@ private fun UnitCard(id: String, unit: UnitRuntimeState, now: Long, onUnit: (Str
                 }
             }
             Text(unit.config?.unitName ?: "Belum dipasangkan", color = Color.LightGray)
-            Text(if (unit.status == id.elvano.billing.admin.network.UnitWsClient.Status.CONNECTED) "Terhubung" else "Terputus", color = if (unit.status == id.elvano.billing.admin.network.UnitWsClient.Status.CONNECTED) Color(0xFF22C55E) else Color.Gray)
+            Text(if (unit.status == UnitWsClient.Status.CONNECTED) "Terhubung" else "Terputus", color = if (unit.status == UnitWsClient.Status.CONNECTED) Color(0xFF22C55E) else Color.Gray)
             Text(snap?.let { statusLabel(it.status) } ?: "Belum ada snapshot", color = snap?.let { statusColor(it.status) } ?: Color.Gray, fontWeight = FontWeight.Bold)
             Text(snap?.let { formatCountdown(if (it.status == SessionStatus.RUNNING || it.status == SessionStatus.WARNING) it.remainingMs else it.remainingMs) } ?: "--:--:--", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Text(snap?.packageName ?: "—", color = Color.LightGray)
