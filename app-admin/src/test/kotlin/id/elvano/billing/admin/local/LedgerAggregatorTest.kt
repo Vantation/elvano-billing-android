@@ -26,11 +26,8 @@ class LedgerAggregatorTest {
     }
 
     @Test fun latestPaymentMethodOnlyCountsOnce() {
-        val events = listOf(
-            event("1", PaymentMethod.UNPAID, 1L, "initial"),
-            event("2", PaymentMethod.CASH, 2L, "cash"),
-            event("3", PaymentMethod.QRIS, 3L, "qris")
-        )
+        val events = listOf(event("1", PaymentMethod.UNPAID, 1L, "initial"),
+            event("2", PaymentMethod.CASH, 2L, "cash"), event("3", PaymentMethod.QRIS, 3L, "qris"))
         val row = LedgerAggregator.resolveTransactions(listOf(transaction()), events).single()
         assertEquals(PaymentMethod.QRIS, row.effectivePaymentMethod)
         val summary = LedgerAggregator.summarize(0L, Long.MAX_VALUE, listOf(row))
@@ -42,13 +39,21 @@ class LedgerAggregatorTest {
 
     @Test fun dayBoundsUseExplicitJakartaTimezone() {
         val zone = TimeZone.getTimeZone("Asia/Jakarta")
-        val epoch = 1_735_689_600_000L
-        val bounds = LedgerAggregator.dayBoundsEpochMs(epoch, zone)
+        val bounds = LedgerAggregator.dayBoundsEpochMs(1_735_689_600_000L, zone)
         val start = java.util.Calendar.getInstance(zone).apply { timeInMillis = bounds.first }
         assertEquals(0, start.get(java.util.Calendar.HOUR_OF_DAY))
         assertEquals(0, start.get(java.util.Calendar.MINUTE))
         assertEquals(0, start.get(java.util.Calendar.SECOND))
         assertEquals(0, start.get(java.util.Calendar.MILLISECOND))
         assertEquals(bounds.first + 86_400_000L - 1L, bounds.second)
+    }
+
+    @Test fun paymentTransitionAndSnapshotKeysAreIdempotent() {
+        assertFalse(LedgerIdempotencyPolicy.shouldAppend(PaymentMethod.QRIS, PaymentMethod.QRIS))
+        assertTrue(LedgerIdempotencyPolicy.shouldAppend(PaymentMethod.CASH, PaymentMethod.QRIS))
+        assertEquals(LedgerIdempotencyPolicy.initialSnapshotKey("s1", PaymentMethod.CASH),
+            LedgerIdempotencyPolicy.initialSnapshotKey("s1", PaymentMethod.CASH))
+        assertEquals(LedgerIdempotencyPolicy.snapshotUpdateKey("s1", 7L, PaymentMethod.QRIS),
+            LedgerIdempotencyPolicy.snapshotUpdateKey("s1", 7L, PaymentMethod.QRIS))
     }
 }

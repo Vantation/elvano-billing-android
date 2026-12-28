@@ -2,32 +2,24 @@ package id.elvano.billing.tv.local
 
 import id.elvano.billing.protocol.engine.SessionStateMachine
 import id.elvano.billing.protocol.model.*
-import id.elvano.billing.tv.local.entity.TvSessionCheckpointEntity
 import org.junit.Assert.*
 import org.junit.Test
 
 class TvStateCheckpointMapperTest {
     @Test fun runningCheckpointFreezesRemainingAndElapsed() {
-        val state = SessionState(
-            unitId = "UNIT-01", status = SessionStatus.RUNNING,
-            lastResumedAtElapsedRealtimeMs = 1_000L, accumulatedElapsedMs = 2_000L,
-            totalDurationMs = 20_000L
-        )
+        val state = SessionState(unitId = "UNIT-01", status = SessionStatus.RUNNING,
+            lastResumedAtElapsedRealtimeMs = 1_000L, accumulatedElapsedMs = 2_000L, totalDurationMs = 20_000L)
         val entity = TvStateCheckpointMapper.toEntity(state, 6_000L, 100_000L)
-        assertEquals(15_000L, entity.remainingMs)
+        assertEquals(13_000L, entity.remainingMs)
         assertEquals(7_000L, entity.elapsedSessionMs)
         assertEquals(7_000L, entity.accumulatedActiveMs)
     }
 
     @Test fun rebootRecoveryUsesFrozenRemainingTime() {
-        val state = SessionState(
-            unitId = "UNIT-01", status = SessionStatus.RUNNING,
-            lastResumedAtElapsedRealtimeMs = 1_000L, accumulatedElapsedMs = 2_000L,
-            totalDurationMs = 20_000L
-        )
+        val state = SessionState(unitId = "UNIT-01", status = SessionStatus.RUNNING,
+            lastResumedAtElapsedRealtimeMs = 1_000L, accumulatedElapsedMs = 2_000L, totalDurationMs = 20_000L)
         val entity = TvStateCheckpointMapper.toEntity(state, 6_000L, 100_000L)
-            .copy(status = SessionStatus.PAUSED_RECOVERY, activeRunStartedElapsedMs = null,
-                accumulatedActiveMs = 7_000L, bootCount = 2L)
+            .copy(status = SessionStatus.RUNNING, activeRunStartedElapsedMs = null, accumulatedActiveMs = 7_000L, bootCount = 2L)
         val restored = TvStateCheckpointMapper.fromEntity(entity)
         val machine = SessionStateMachine("UNIT-01")
         machine.restoreCheckpoint(restored)

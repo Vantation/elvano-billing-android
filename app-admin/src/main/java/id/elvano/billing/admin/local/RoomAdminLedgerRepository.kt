@@ -34,10 +34,16 @@ class RoomAdminLedgerRepository(private val database: AdminBillingDatabase) : Ad
             if (method != null) {
                 val latest = dao.getLatestPaymentEvent(requireNotNull(s.sessionId))
                 when {
-                    latest == null -> dao.insertPaymentEvent(event(s.sessionId, PaymentEventType.INITIAL_SETTLEMENT, method, null, s.totalPriceIdr, "TV_SNAPSHOT", "SNAPSHOT_INIT:${s.sessionId}:${method.name}", clientId, nowEpochMs))
-                    latest.paymentMethod != method -> {
-                        val key = "SNAPSHOT_UPD:${s.sessionId}:${s.revision}:${method.name}"
-                        if (latest.idempotencyKey != key) dao.insertPaymentEvent(event(s.sessionId, PaymentEventType.PAYMENT_METHOD_UPDATED, method, latest.paymentMethod, s.totalPriceIdr, "TV_SNAPSHOT", key, clientId, nowEpochMs))
+                    latest == null -> dao.insertPaymentEvent(event(
+                        s.sessionId, PaymentEventType.INITIAL_SETTLEMENT, method, null, s.totalPriceIdr,
+                        "TV_SNAPSHOT", LedgerIdempotencyPolicy.initialSnapshotKey(s.sessionId, method), clientId, nowEpochMs
+                    ))
+                    latest.paymentMethod != method && latest.source !in setOf("ADMIN_RESET", "ADMIN_MANUAL") -> {
+                        val key = LedgerIdempotencyPolicy.snapshotUpdateKey(s.sessionId, s.revision, method)
+                        if (latest.idempotencyKey != key) dao.insertPaymentEvent(event(
+                            s.sessionId, PaymentEventType.PAYMENT_METHOD_UPDATED, method, latest.paymentMethod,
+                            s.totalPriceIdr, "TV_SNAPSHOT", key, clientId, nowEpochMs
+                        ))
                     }
                 }
             }
@@ -54,7 +60,7 @@ class RoomAdminLedgerRepository(private val database: AdminBillingDatabase) : Ad
             val transaction = requireNotNull(dao.getSessionTransaction(sessionId)) { "Transaksi $sessionId belum diarsipkan" }
             val latest = dao.getLatestPaymentEvent(sessionId)
             val previous = latest?.paymentMethod
-            if (previous != newMethod) {
+            if (LedgerIdempotencyPolicy.shouldAppend(previous, newMethod)) {
                 val type = if (latest == null) PaymentEventType.INITIAL_SETTLEMENT else PaymentEventType.PAYMENT_METHOD_UPDATED
                 val key = idempotencyKey ?: "PAYMENT:$sessionId:${newMethod.name}:$nowEpochMs"
                 dao.insertPaymentEvent(event(sessionId, type, newMethod, previous, transaction.totalPriceIdr, source, key, clientId, nowEpochMs, note))
@@ -63,10 +69,10 @@ class RoomAdminLedgerRepository(private val database: AdminBillingDatabase) : Ad
     }
 
     override fun observeDailyTransactions(dayStartEpochMs: Long, dayEndEpochMs: Long): Flow<List<TransactionWithPayment>> =
-        combine(
-            dao.observeTransactionsInRange(dayStartEpochMs, dayEndEpochMs),
-            dao.observePaymentEventsInRange(dayStartEpochMs, dayEndEpochMs)
-        ) { transactions, events -> LedgerAggregator.resolveTransactions(transactions, events) }
+        combine(dao.observeTransactionsInRange(dayStartEpochMs, dayEndEpochMs),
+            dao.observePaymentEventsInRange(dayStartEpochMs, dayEndEpochMs)) { transactions, events ->
+            LedgerAggregator.resolveTransactions(transactions, events)
+        }
 
     override fun observeDailySummary(dayStartEpochMs: Long, dayEndEpochMs: Long): Flow<DailyRevenueSummary> =
         observeDailyTransactions(dayStartEpochMs, dayEndEpochMs).map {
