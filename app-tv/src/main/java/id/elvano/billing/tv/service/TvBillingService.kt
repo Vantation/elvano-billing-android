@@ -10,6 +10,8 @@ import android.os.IBinder
 import id.elvano.billing.protocol.engine.SessionStateMachine
 import id.elvano.billing.tv.data.SessionCheckpointStore
 import id.elvano.billing.tv.network.TvWebSocketServer
+import id.elvano.billing.core.network.NsdAdvertiser
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,6 +21,7 @@ import kotlinx.coroutines.launch
 class TvBillingService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var server: io.ktor.server.engine.ApplicationEngine? = null
+    private var advertiser: NsdAdvertiser? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -29,7 +32,13 @@ class TvBillingService : Service() {
             val (saved, _) = checkpoint.load()
             val machine = SessionStateMachine(saved?.unitId ?: "UNIT-01")
             if (saved != null) machine.restoreCheckpoint(saved)
-            server = TvWebSocketServer(machine, { "0000" }) { state -> checkpoint.save(state) }.start()
+            val wsServer = TvWebSocketServer(machine, { "0000" }) { state -> checkpoint.save(state) }
+            server = wsServer.start()
+            advertiser = NsdAdvertiser(this@TvBillingService).also { it.start(saved?.unitId ?: "UNIT-01") }
+            while (true) {
+                delay(1_000L)
+                wsServer.refreshNow()
+            }
         }
     }
 
@@ -37,6 +46,7 @@ class TvBillingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        advertiser?.stop()
         server?.stop(500, 1_000)
         scope.cancel()
         super.onDestroy()
