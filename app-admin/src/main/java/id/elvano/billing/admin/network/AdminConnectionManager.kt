@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -114,7 +113,7 @@ class AdminConnectionManager(
                             mutableUnits.value = mutableUnits.value + (unitId to old.copy(config = config, status = status))
                         }
                     }
-                    client.snapshot.distinctUntilChanged().collect { snapshot ->
+                    client.snapshot.collect { snapshot ->
                         val old = mutableUnits.value[unitId] ?: UnitRuntimeState()
                         mutableUnits.value = mutableUnits.value + (unitId to old.copy(config = config, snapshot = snapshot))
                         if (snapshot?.finalized == true) {
