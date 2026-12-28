@@ -5,10 +5,27 @@ local.properties
 # Gradle and Android build outputs
 .gradle/
 **/build/
+.gradle-cache/
+out/
+**/out/
+
+# IDE metadata
 *.iml
 .idea/
+.DS_Store
+Thumbs.db
 
 # Signing material and local secrets
 *.jks
 *.keystore
 secrets.properties
+keystore.properties
+
+# Generated APKs and bundles
+*.apk
+*.aab
+
+# Kotlin / native build outputs
+.kotlin/
+.cxx/
+.externalNativeBuild/
