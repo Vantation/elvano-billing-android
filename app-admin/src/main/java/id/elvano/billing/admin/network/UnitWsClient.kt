@@ -76,7 +76,9 @@ class UnitWsClient(
                             }
                         }
                         try {
-                            for (frame in incoming) if (frame is Frame.Text) {
+                            for (frame in incoming) {
+                                if (frame is Frame.Pong) { lastPong = SystemClock.elapsedRealtime(); continue }
+                                if (frame !is Frame.Text) continue
                                 when (val message = ProtocolConfig.json.decodeFromString<WsMessage>(frame.readText())) {
                                     is WsMessage.StateSnapshot -> { snapshotState.value = message.snapshot; statusState.value = Status.CONNECTED }
                                     is WsMessage.HeartbeatPong -> lastPong = SystemClock.elapsedRealtime()
