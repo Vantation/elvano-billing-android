@@ -1,10 +1,11 @@
-name: Build Android APKs
+name: Build Elvano Billing APKs
 
 on:
   push:
     branches:
       - main
       - "feat/**"
+      - "fix/**"
   pull_request:
     branches:
       - main
@@ -13,61 +14,73 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
-    name: Test and build debug APKs
+  test-and-build:
+    name: Test Protocol & Build Debug APKs
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Setup JDK 17 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Gradle
+      - name: Detect Gradle Wrapper
+        id: wrapper
+        run: |
+          if [ -f "./gradlew" ] && [ -f "./gradle/wrapper/gradle-wrapper.jar" ]; then
+            chmod +x ./gradlew
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "cmd=./gradlew" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "cmd=gradle" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.11.1"
+          gradle-version: ${{ steps.wrapper.outputs.exists == 'true' && 'wrapper' || '8.10.2' }}
+          cache-read-only: ${{ github.event_name == 'pull_request' && github.ref != 'refs/heads/main' }}
 
-      - name: Generate Gradle wrapper
-        run: gradle wrapper --gradle-version 8.11.1 --distribution-type bin
+      - name: Run unit tests (core-protocol)
+        run: ${{ steps.wrapper.outputs.cmd }} :core-protocol:test --no-daemon --stacktrace
 
-      - name: Run core protocol tests
-        run: ./gradlew :core-protocol:test
+      - name: Build Debug APKs (Admin HP & TV Client)
+        run: ${{ steps.wrapper.outputs.cmd }} :app-admin:assembleDebug :app-tv:assembleDebug --no-daemon --stacktrace
 
-      - name: Assemble debug APKs
-        run: ./gradlew :app-admin:assembleDebug :app-tv:assembleDebug
-
-      - name: Prepare admin APK
-        run: |
-          mkdir -p artifacts
-          apk="$(find app-admin/build/outputs/apk/debug -type f -name '*.apk' -print -quit)"
-          test -n "$apk"
-          cp "$apk" artifacts/elvano-admin-debug.apk
-
-      - name: Prepare TV APK
-        run: |
-          mkdir -p artifacts
-          apk="$(find app-tv/build/outputs/apk/debug -type f -name '*.apk' -print -quit)"
-          test -n "$apk"
-          cp "$apk" artifacts/elvano-tv-debug.apk
-
-      - name: Upload admin debug APK
+      - name: Upload Admin HP Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: elvano-admin-debug.apk
-          path: artifacts/elvano-admin-debug.apk
+          name: elvano-admin-debug
+          path: app-admin/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload TV debug APK
+      - name: Upload Android TV Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: elvano-tv-debug.apk
-          path: artifacts/elvano-tv-debug.apk
+          name: elvano-tv-debug
+          path: app-tv/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            **/build/reports/tests/**
+            **/build/test-results/**
+          if-no-files-found: ignore
+          retention-days: 7
