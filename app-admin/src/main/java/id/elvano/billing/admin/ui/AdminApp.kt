@@ -151,7 +151,7 @@ private fun DashboardScreen(onUnit: (String) -> Unit, onPair: () -> Unit, onHist
     LaunchedEffect(Unit) { manager.start() }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(1_000L); now = System.currentTimeMillis() } }
-    val active = units.values.count { it.snapshot?.status in setOf(SessionStatus.RUNNING, SessionStatus.WARNING, SessionStatus.PAUSED) }
+    val active = units.values.count { unit -> unit.snapshot?.status == SessionStatus.RUNNING || unit.snapshot?.status == SessionStatus.WARNING || unit.snapshot?.status == SessionStatus.PAUSED }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column { Text("ELVANO STATION", color = Color(0xFF22D3EE), fontSize = 22.sp, fontWeight = FontWeight.Bold); Text("Dashboard kasir • 6 unit", color = Color.LightGray) }
