@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -111,6 +112,7 @@ private fun UnitCard(unit: String, client: UnitWsClient?, address: String?) {
                     Button(onClick = { send(CommandPayload.Start(UUID.randomUUID().toString(), unit, BillingMode.FIXED, ConsoleType.PS4, 60)) }) { Text("1j") }
                     Button(onClick = { send(CommandPayload.Start(UUID.randomUUID().toString(), unit, BillingMode.FIXED, ConsoleType.PS4, 120)) }) { Text("2j") }
                     Button(onClick = { send(CommandPayload.Start(UUID.randomUUID().toString(), unit, BillingMode.FIXED, ConsoleType.PS4, 180)) }) { Text("3j") }
+                    OutlinedButton(onClick = { send(CommandPayload.Start(UUID.randomUUID().toString(), unit, BillingMode.OPEN, ConsoleType.PS4)) }) { Text("Open 6j") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedButton(onClick = { send(CommandPayload.Pause(UUID.randomUUID().toString())) }) { Text("Pause") }
@@ -119,6 +121,7 @@ private fun UnitCard(unit: String, client: UnitWsClient?, address: String?) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(3) }, label = { Text("Menit") }, modifier = Modifier.width(90.dp))
+                    OutlinedButton(onClick = { minutes.toIntOrNull()?.let { send(CommandPayload.Start(UUID.randomUUID().toString(), unit, BillingMode.FIXED, ConsoleType.PS4, it)) } }) { Text("Custom Start") }
                     OutlinedButton(onClick = { send(CommandPayload.Extend(UUID.randomUUID().toString(), 30)) }) { Text("+30") }
                     OutlinedButton(onClick = { send(CommandPayload.Extend(UUID.randomUUID().toString(), 60)) }) { Text("+60") }
                     OutlinedButton(onClick = { minutes.toIntOrNull()?.let { send(CommandPayload.Extend(UUID.randomUUID().toString(), it)) } }) { Text("+Custom") }
