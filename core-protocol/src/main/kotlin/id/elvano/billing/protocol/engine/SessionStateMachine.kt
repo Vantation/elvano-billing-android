@@ -42,6 +42,13 @@ class SessionStateMachine(
     }
 
     @Synchronized
+    fun restoreCheckpoint(checkpoint: SessionState): SessionState {
+        require(checkpoint.unitId == state.unitId)
+        state = checkpoint
+        return state
+    }
+
+    @Synchronized
     fun recoverAfterReboot(): SessionState {
         if (state.status == SessionStatus.RUNNING || state.status == SessionStatus.WARNING) {
             state = state.copy(
