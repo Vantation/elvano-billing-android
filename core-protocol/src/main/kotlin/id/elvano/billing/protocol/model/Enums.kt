@@ -18,7 +18,7 @@ enum class WarningStage { NONE, FIVE_MINUTES, ONE_MINUTE }
 enum class SessionEndReason { TIME_EXPIRED, USER_STOP, ADMIN_STOP, ADMIN_RESET, RECOVERY_ABORTED }
 
 @Serializable
-enum class PaymentMethod { CASH, QRIS, BANK_TRANSFER, OTHER }
+enum class PaymentMethod { CASH, TRANSFER, QRIS, UNPAID, BANK_TRANSFER, OTHER }
 
 @Serializable
 enum class ErrorCode {
