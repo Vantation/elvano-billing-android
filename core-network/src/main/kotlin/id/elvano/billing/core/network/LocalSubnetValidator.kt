@@ -18,7 +18,7 @@ object LocalSubnetValidator {
             is Inet6Address -> {
                 val b = address.address
                 val first = b[0].toInt() and 0xff
-                (first and 0xfe) == 0xfc || address.isLinkLocalAddress
+                (first and 0xfe) == 0xfc
             }
             else -> false
         }
