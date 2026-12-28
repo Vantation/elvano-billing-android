@@ -8,6 +8,8 @@ import id.elvano.billing.protocol.engine.CommandResult
 import id.elvano.billing.protocol.engine.SessionStateMachine
 import id.elvano.billing.protocol.message.WsMessage
 import id.elvano.billing.protocol.model.SessionSnapshot
+import id.elvano.billing.protocol.model.ConsoleType
+import id.elvano.billing.protocol.engine.SessionEffect
 import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
@@ -30,7 +32,8 @@ import kotlinx.serialization.encodeToString
 class TvWebSocketServer(
     private val machine: SessionStateMachine,
     private val pinProvider: () -> String,
-    private val onStateChanged: suspend (id.elvano.billing.protocol.model.SessionState) -> Unit
+    private val onStateChanged: suspend (id.elvano.billing.protocol.model.SessionState) -> Unit,
+    private val onHdmiSwitchRequested: suspend (String?, ConsoleType) -> Unit = { _, _ -> }
 ) {
     private val writer = Mutex()
     private val mutableSnapshot = MutableStateFlow(machine.state.toSnapshot(SystemClock.elapsedRealtime()))
@@ -72,6 +75,9 @@ class TvWebSocketServer(
                                 if (executed is CommandResult.Accepted) {
                                     mutableSnapshot.value = executed.state.toSnapshot(SystemClock.elapsedRealtime())
                                     onStateChanged(executed.state)
+                                    executed.effects.filterIsInstance<SessionEffect.SwitchHdmiInput>().forEach { effect ->
+                                        onHdmiSwitchRequested(executed.state.sessionId, effect.consoleType)
+                                    }
                                 }
                                 executed
                             }
