@@ -10,6 +10,8 @@ import id.elvano.billing.protocol.ProtocolConfig
 import id.elvano.billing.protocol.model.SessionState
 import id.elvano.billing.protocol.model.SessionStatus
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 
 private val Context.checkpointStore by preferencesDataStore(name = "tv_checkpoint")
 
