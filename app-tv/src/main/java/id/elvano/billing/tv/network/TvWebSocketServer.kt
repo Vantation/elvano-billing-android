@@ -32,6 +32,12 @@ class TvWebSocketServer(
     private val mutableSnapshot = MutableStateFlow(machine.state.toSnapshot(SystemClock.elapsedRealtime()))
     val stateSnapshot: StateFlow<SessionSnapshot> = mutableSnapshot.asStateFlow()
 
+    suspend fun refreshNow() = writer.withLock {
+        val state = machine.refresh(SystemClock.elapsedRealtime())
+        mutableSnapshot.value = state.toSnapshot(SystemClock.elapsedRealtime())
+        onStateChanged(state)
+    }
+
     fun start() = embeddedServer(CIO, host = "0.0.0.0", port = ProtocolConfig.DEFAULT_PORT) {
         install(WebSockets)
         routing {
