@@ -17,6 +17,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import id.elvano.billing.tv.ElvanoTvApp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,7 +39,13 @@ enum class ScreenMode { STANDBY, ACTIVE, PAUSED, RECOVERY, TIMEOUT, SETUP }
 
 @Composable
 fun BillingScreens() {
+    val context = LocalContext.current
+    val tracker = (context.applicationContext as? ElvanoTvApp)?.foregroundTracker
     var mode by remember { mutableStateOf(ScreenMode.STANDBY) }
+    DisposableEffect(mode) {
+        tracker?.setSetupOpen(mode == ScreenMode.SETUP)
+        onDispose { tracker?.setSetupOpen(false) }
+    }
     var elapsed by remember { mutableStateOf(0L) }
     LaunchedEffect(mode) {
         while (mode == ScreenMode.ACTIVE) {
