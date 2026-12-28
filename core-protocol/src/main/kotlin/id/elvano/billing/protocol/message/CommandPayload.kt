@@ -3,10 +3,12 @@ package id.elvano.billing.protocol.message
 import id.elvano.billing.protocol.model.BillingMode
 import id.elvano.billing.protocol.model.ConsoleType
 import id.elvano.billing.protocol.model.SessionEndReason
+import kotlinx.serialization.json.JsonClassDiscriminator
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
+@JsonClassDiscriminator("action")
 sealed interface CommandPayload {
     val commandId: String
 
