@@ -15,33 +15,35 @@ class RoomAdminLedgerRepository(private val database: AdminBillingDatabase) : Ad
 
     override suspend fun archiveFinalizedSnapshot(snapshot: WsMessage.StateSnapshot, clientId: String, nowEpochMs: Long): Result<Boolean> = runCatching {
         val s = snapshot.snapshot
-        require(s.finalized && !s.sessionId.isNullOrBlank() && s.status.isFinal && s.billingMode != null && s.endReason != null) {
-            "Snapshot belum final atau field transaksi tidak lengkap"
-        }
+        val sessionId = s.sessionId?.takeIf { it.isNotBlank() }
+            ?: error("Snapshot belum memiliki sessionId")
+        val billingMode = requireNotNull(s.billingMode) { "Snapshot belum memiliki billingMode" }
+        val endReason = requireNotNull(s.endReason) { "Snapshot belum memiliki endReason" }
+        require(s.finalized && s.status.isFinal) { "Snapshot belum final" }
         database.withTransaction {
             val inserted = dao.insertSessionTransaction(
                 SessionTransactionEntity(
-                    sessionId = requireNotNull(s.sessionId), parentSessionId = s.parentSessionId,
+                    sessionId = sessionId, parentSessionId = s.parentSessionId,
                     unitId = s.unitId, consoleType = s.consoleType ?: ConsoleType.PS3,
-                    billingMode = s.billingMode, packageName = s.packageName.orEmpty(),
+                    billingMode = billingMode, packageName = s.packageName.orEmpty(),
                     hourlyRateIdr = s.hourlyRateIdr, totalPriceIdr = s.totalPriceIdr,
                     plannedDurationMinutes = s.plannedDurationMinutes, actualElapsedMs = s.elapsedMs,
                     startedAtEpochMs = s.startedAtEpochMs ?: nowEpochMs, endedAtEpochMs = s.endedAtEpochMs ?: nowEpochMs,
-                    finalStatus = s.status, endReason = s.endReason, finalRevision = s.revision, recordedAtEpochMs = nowEpochMs
+                    finalStatus = s.status, endReason = endReason, finalRevision = s.revision, recordedAtEpochMs = nowEpochMs
                 )
             )
             val method = s.paymentMethod
             if (method != null) {
-                val latest = dao.getLatestPaymentEvent(requireNotNull(s.sessionId))
+                val latest = dao.getLatestPaymentEvent(sessionId)
                 when {
                     latest == null -> dao.insertPaymentEvent(event(
-                        s.sessionId, PaymentEventType.INITIAL_SETTLEMENT, method, null, s.totalPriceIdr,
-                        "TV_SNAPSHOT", LedgerIdempotencyPolicy.initialSnapshotKey(s.sessionId, method), clientId, nowEpochMs
+                        sessionId, PaymentEventType.INITIAL_SETTLEMENT, method, null, s.totalPriceIdr,
+                        "TV_SNAPSHOT", LedgerIdempotencyPolicy.initialSnapshotKey(sessionId, method), clientId, nowEpochMs
                     ))
                     latest.paymentMethod != method && latest.source !in setOf("ADMIN_RESET", "ADMIN_MANUAL") -> {
-                        val key = LedgerIdempotencyPolicy.snapshotUpdateKey(s.sessionId, s.revision, method)
+                        val key = LedgerIdempotencyPolicy.snapshotUpdateKey(sessionId, s.revision, method)
                         if (latest.idempotencyKey != key) dao.insertPaymentEvent(event(
-                            s.sessionId, PaymentEventType.PAYMENT_METHOD_UPDATED, method, latest.paymentMethod,
+                            sessionId, PaymentEventType.PAYMENT_METHOD_UPDATED, method, latest.paymentMethod,
                             s.totalPriceIdr, "TV_SNAPSHOT", key, clientId, nowEpochMs
                         ))
                     }
