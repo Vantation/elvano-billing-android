@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,7 +21,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Button
-import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import id.elvano.billing.core.network.PairingPayload
 import id.elvano.billing.core.network.PairingPayloadCodec
@@ -157,8 +157,9 @@ private fun SetupScreen(initial: TvDeviceConfig, ip: String?, confirmToken: Bool
 
 @Composable
 private fun Pill(label: String, color: Color) {
-    Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp), color = color.copy(alpha = 0.16f), border = BorderStroke(1.dp, color)) {
-        Text(label, color = color, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+    val shape = RoundedCornerShape(8.dp)
+    Box(modifier = Modifier.background(color.copy(alpha = 0.16f), shape).border(BorderStroke(1.dp, color), shape).padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Text(label, color = color, fontSize = 16.sp)
     }
 }
 
