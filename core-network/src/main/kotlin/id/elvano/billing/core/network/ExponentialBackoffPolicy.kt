@@ -1,26 +1,31 @@
 package id.elvano.billing.core.network
 
-import kotlin.random.Random
-
 class ExponentialBackoffPolicy(
-    private val baseDelayMs: Long = 1_000L,
-    private val maxDelayMs: Long = 15_000L,
-    private val jitterRatio: Double = 0.2,
-    private val random: Random = Random.Default
+    private val random: (Double) -> Double = { value -> kotlin.random.Random.nextDouble() },
+    private val jitterRatio: Double = 0.2
 ) {
-    init {
-        require(baseDelayMs > 0L && maxDelayMs >= baseDelayMs)
-        require(jitterRatio in 0.0..1.0)
+    private val delays = longArrayOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L)
+    private var attempt = 0
+
+    init { require(jitterRatio in 0.0..1.0) }
+
+    @Synchronized
+    fun nextDelayMs(): Long {
+        val base = delays[attempt.coerceAtMost(delays.lastIndex)]
+        attempt++
+        val sample = random(1.0).coerceIn(0.0, 1.0)
+        val factor = 1.0 - jitterRatio + sample * jitterRatio * 2.0
+        return (base * factor).toLong().coerceAtLeast(0L)
     }
 
+    @Synchronized
     fun delayForAttempt(attempt: Int): Long {
         require(attempt >= 0)
-        val multiplier = 1L shl attempt.coerceAtMost(30)
-        val raw = (baseDelayMs * multiplier).coerceAtMost(maxDelayMs)
-        val spread = (raw * jitterRatio).toLong()
-        if (spread == 0L) return raw
-        return (raw - spread + random.nextLong(spread * 2L + 1L)).coerceIn(0L, maxDelayMs)
+        val base = delays[attempt.coerceAtMost(delays.lastIndex)]
+        val sample = random(1.0).coerceIn(0.0, 1.0)
+        return (base * (1.0 - jitterRatio + sample * jitterRatio * 2.0)).toLong()
     }
 
-    fun reset() = Unit
+    @Synchronized
+    fun reset() { attempt = 0 }
 }
