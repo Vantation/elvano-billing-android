@@ -65,17 +65,17 @@ class UnitWsClient(
                         val challenge = ProtocolConfig.json.decodeFromString<WsMessage>(first.readText()) as WsMessage.AuthChallenge
                         statusState.value = Status.AUTHENTICATING
                         val proof = HmacAuthHelper.sign(pinProvider(), challenge.nonce)
-                        send(ProtocolConfig.json.encodeToString(WsMessage.AuthResponse(proof, challenge.nonce)))
+                        send(Frame.Text(ProtocolConfig.json.encodeToString(WsMessage.AuthResponse(proof, challenge.nonce))))
                         val authFrame = withTimeoutOrNull(5_000L) { incoming.receive() } ?: error("Auth timeout")
                         require(authFrame is Frame.Text)
                         require((ProtocolConfig.json.decodeFromString<WsMessage>(authFrame.readText()) as WsMessage.AuthResult).accepted) { "PIN unit ditolak" }
-                        send(ProtocolConfig.json.encodeToString(WsMessage.SyncRequest()))
+                        send(Frame.Text(ProtocolConfig.json.encodeToString(WsMessage.SyncRequest())))
                         statusState.value = Status.WAITING_ACK
                         lastPong = SystemClock.elapsedRealtime()
                         val heartbeat = launch {
                             while (isActive) {
                                 delay(4_000L)
-                                send(ProtocolConfig.json.encodeToString(WsMessage.HeartbeatPing(nonceCounter.incrementAndGet(), SystemClock.elapsedRealtime())))
+                                send(Frame.Text(ProtocolConfig.json.encodeToString(WsMessage.HeartbeatPing(nonceCounter.incrementAndGet(), SystemClock.elapsedRealtime()))))
                                 if (SystemClock.elapsedRealtime() - lastPong > 12_000L) error("Heartbeat timeout")
                             }
                         }
@@ -115,7 +115,7 @@ class UnitWsClient(
         revisionAtCommand = snapshotState.value?.revision ?: -1L
         statusState.value = Status.WAITING_ACK
         val send = sender ?: return false
-        send(ProtocolConfig.json.encodeToString(WsMessage.Command(payload)))
+        send(Frame.Text(ProtocolConfig.json.encodeToString(WsMessage.Command(payload))))
         return withTimeoutOrNull(12_000L) {
             snapshotState.first { it != null && it.revision > revisionAtCommand }
             true
