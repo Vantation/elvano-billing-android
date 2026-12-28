@@ -9,7 +9,7 @@ import id.elvano.billing.protocol.message.CommandPayload
 import id.elvano.billing.protocol.message.WsMessage
 import id.elvano.billing.protocol.model.SessionSnapshot
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.websocket.Frame
@@ -30,15 +30,19 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicLong
 
 class UnitWsClient(
-    val unitId: String, private val host: String, private val port: Int = 8080,
-    private val pinProvider: suspend () -> String, private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO)
+    val unitId: String,
+    private val host: String,
+    private val port: Int = 8080,
+    private val pinProvider: suspend () -> String,
+    private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO)
 ) {
     enum class Status { DISCONNECTED, CONNECTING, AUTHENTICATING, WAITING_ACK, CONNECTED, ERROR }
+
     private val statusState = MutableStateFlow(Status.DISCONNECTED)
     val status: StateFlow<Status> = statusState.asStateFlow()
     private val snapshotState = MutableStateFlow<SessionSnapshot?>(null)
     val snapshot: StateFlow<SessionSnapshot?> = snapshotState.asStateFlow()
-    private val client = HttpClient(CIO) { install(WebSockets) }
+    private val client = HttpClient(OkHttp) { install(WebSockets) }
     private val backoff = ExponentialBackoffPolicy()
     private val nonceCounter = AtomicLong()
     private var job: Job? = null
@@ -77,19 +81,31 @@ class UnitWsClient(
                         }
                         try {
                             for (frame in incoming) {
-                                if (frame is Frame.Pong) { lastPong = SystemClock.elapsedRealtime(); continue }
+                                if (frame is Frame.Pong) {
+                                    lastPong = SystemClock.elapsedRealtime()
+                                    continue
+                                }
                                 if (frame !is Frame.Text) continue
                                 when (val message = ProtocolConfig.json.decodeFromString<WsMessage>(frame.readText())) {
-                                    is WsMessage.StateSnapshot -> { snapshotState.value = message.snapshot; statusState.value = Status.CONNECTED }
+                                    is WsMessage.StateSnapshot -> {
+                                        snapshotState.value = message.snapshot
+                                        statusState.value = Status.CONNECTED
+                                    }
                                     is WsMessage.HeartbeatPong -> lastPong = SystemClock.elapsedRealtime()
                                     is WsMessage.Error, is WsMessage.CommandRejected -> statusState.value = Status.ERROR
                                     else -> Unit
                                 }
                             }
-                        } finally { heartbeat.cancel() }
+                        } finally {
+                            heartbeat.cancel()
+                        }
                     }
-                } catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Throwable) { statusState.value = Status.DISCONNECTED; sender = null }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    statusState.value = Status.DISCONNECTED
+                    sender = null
+                }
                 delay(backoff.delayForAttempt(attempt++))
             }
         }
@@ -106,5 +122,11 @@ class UnitWsClient(
         } ?: false
     }
 
-    fun disconnect() { job?.cancel(); job = null; sender = null; statusState.value = Status.DISCONNECTED; client.close() }
+    fun disconnect() {
+        job?.cancel()
+        job = null
+        sender = null
+        statusState.value = Status.DISCONNECTED
+        client.close()
+    }
 }

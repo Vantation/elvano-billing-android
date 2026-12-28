@@ -14,7 +14,8 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ElvanoBilling"
+rootProject.name = "elvano-billing-android"
+
 include(":core-protocol")
 include(":core-network")
 include(":core-ui")
