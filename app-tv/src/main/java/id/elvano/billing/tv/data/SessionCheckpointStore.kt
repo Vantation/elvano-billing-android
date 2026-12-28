@@ -22,11 +22,11 @@ class SessionCheckpointStore(private val context: Context) {
     suspend fun load(): Pair<SessionState?, Boolean> {
         val prefs = context.checkpointStore.data.first()
         val oldBoot = prefs[bootKey]
-        val currentBoot = Settings.Global.getLong(context.contentResolver, Settings.Global.BOOT_COUNT, 0L)
+        val currentBoot = Settings.Global.getLong(context.contentResolver, "boot_count", 0L)
         val session = prefs[sessionKey]?.let { runCatching { ProtocolConfig.json.decodeFromString<SessionState>(it) }.getOrNull() }
         val changed = oldBoot != null && oldBoot != currentBoot
-        val recovered = if (changed && session?.status in setOf(SessionStatus.RUNNING, SessionStatus.WARNING)) {
-            session?.copy(status = SessionStatus.PAUSED_RECOVERY, lastResumedAtElapsedRealtimeMs = null, revision = session.revision + 1L)
+        val recovered = if (changed && session != null && session.status in setOf(SessionStatus.RUNNING, SessionStatus.WARNING)) {
+            session.copy(status = SessionStatus.PAUSED_RECOVERY, lastResumedAtElapsedRealtimeMs = null, revision = session.revision + 1L)
         } else session
         context.checkpointStore.edit {
             it[bootKey] = currentBoot
