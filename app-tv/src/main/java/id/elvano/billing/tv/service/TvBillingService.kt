@@ -14,6 +14,13 @@ import id.elvano.billing.tv.data.SessionCheckpointStore
 import id.elvano.billing.tv.local.RoomTvStateCheckpointStore
 import id.elvano.billing.tv.local.TvBillingDatabase
 import id.elvano.billing.tv.network.TvWebSocketServer
+import id.elvano.billing.tv.ElvanoTvApp
+import id.elvano.billing.tv.hdmi.AndroidHdmiInputController
+import id.elvano.billing.tv.hdmi.HdmiSwitchCoordinator
+import id.elvano.billing.tv.overlay.HdmiOverlayController
+import id.elvano.billing.tv.overlay.OverlayModeResolver
+import id.elvano.billing.tv.overlay.OverlayDisplayMode
+import android.provider.Settings
 import id.elvano.billing.core.network.NsdAdvertiser
 import kotlinx.coroutines.*
 
@@ -22,6 +29,8 @@ class TvBillingService : Service() {
     private var server: io.ktor.server.engine.EmbeddedServer<*, *>? = null
     private var advertiser: NsdAdvertiser? = null
     private var database: TvBillingDatabase? = null
+    private var hdmiCoordinator: HdmiSwitchCoordinator? = null
+    private var overlayController: HdmiOverlayController? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -43,19 +52,52 @@ class TvBillingService : Service() {
             }
             val machine = SessionStateMachine(saved?.unitId ?: deviceConfig.unitId)
             if (saved != null) machine.restoreCheckpoint(saved)
-            val wsServer = TvWebSocketServer(machine, { "0000" }) { state ->
+            val hdmi = HdmiSwitchCoordinator(AndroidHdmiInputController(applicationContext))
+            hdmiCoordinator = hdmi
+            val overlay = HdmiOverlayController(applicationContext)
+            overlayController = overlay
+            val tracker = (application as ElvanoTvApp).foregroundTracker
+            val wsServer = TvWebSocketServer(machine, { "0000" }, { state ->
                 checkpoint.save(state)
                 if (state.finalized) checkpoint.archiveFinalizedSession(state)
-            }
+                if (state.status == id.elvano.billing.protocol.model.SessionStatus.IDLE) hdmi.onSessionReturnedToIdle()
+            }, { sessionId, _ ->
+                hdmi.onStartSessionEvent(
+                    sessionId,
+                    deviceConfig.autoSwitchHdmiEnabled,
+                    deviceConfig.selectedHdmiInputId,
+                    deviceConfig.fallbackLiveTvPackage
+                )
+            })
             server = wsServer.start()
             advertiser = NsdAdvertiser(this@TvBillingService).also { it.start(saved?.unitId ?: deviceConfig.unitId) }
-            while (isActive) { delay(1_000L); wsServer.refreshNow() }
+            while (isActive) {
+                delay(1_000L)
+                wsServer.refreshNow()
+                val snapshot = wsServer.stateSnapshot.value
+                val canDraw = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this@TvBillingService)
+                val decision = OverlayModeResolver.resolve(
+                    snapshot.status,
+                    tracker.isAppInForeground.value,
+                    tracker.isSetupOpen.value,
+                    deviceConfig.hudOverlayEnabled,
+                    canDraw,
+                    overlay.previewActive
+                )
+                overlay.render(decision.mode, snapshot, deviceConfig.hudCorner)
+                if (decision.needsBringMainActivityToFront && snapshot.sessionId != null) {
+                    startActivity(Intent(this@TvBillingService, id.elvano.billing.tv.MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    })
+                }
+            }
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onDestroy() {
+        overlayController?.destroy()
         advertiser?.stop()
         server?.stop(500, 1_000)
         database?.close()
