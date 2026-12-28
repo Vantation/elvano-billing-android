@@ -20,20 +20,17 @@ concurrency:
 
 jobs:
   test-and-build:
-    name: Test Protocol & Build Debug APKs
+    name: JVM Tests & Build Debug APKs
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Setup JDK 17 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-
       - name: Detect Gradle Wrapper
         id: wrapper
         run: |
@@ -45,19 +42,15 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
             echo "cmd=gradle" >> "$GITHUB_OUTPUT"
           fi
-
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ steps.wrapper.outputs.exists == 'true' && 'wrapper' || '8.10.2' }}
           cache-read-only: ${{ github.event_name == 'pull_request' && github.ref != 'refs/heads/main' }}
-
-      - name: Run unit tests (core-protocol)
-        run: ${{ steps.wrapper.outputs.cmd }} :core-protocol:test --no-daemon --stacktrace
-
-      - name: Build Debug APKs (Admin HP & TV Client)
+      - name: Run JVM unit tests
+        run: ${{ steps.wrapper.outputs.cmd }} :core-protocol:test :core-network:testDebugUnitTest :app-tv:testDebugUnitTest :app-admin:testDebugUnitTest --no-daemon --stacktrace
+      - name: Build Debug APKs
         run: ${{ steps.wrapper.outputs.cmd }} :app-admin:assembleDebug :app-tv:assembleDebug --no-daemon --stacktrace
-
       - name: Upload Admin HP Debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -65,7 +58,6 @@ jobs:
           path: app-admin/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
-
       - name: Upload Android TV Debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -73,7 +65,6 @@ jobs:
           path: app-tv/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
-
       - name: Upload test reports on failure
         if: failure()
         uses: actions/upload-artifact@v4

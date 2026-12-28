@@ -15,7 +15,23 @@ data class SessionState(
     val revision: Long = 0L,
     val finalized: Boolean = false,
     val endReason: SessionEndReason? = null,
-    val warningStage: WarningStage = WarningStage.NONE
+    val warningStage: WarningStage = WarningStage.NONE,
+    val sessionId: String? = null,
+    val parentSessionId: String? = null,
+    val packageName: String? = null,
+    val hourlyRateIdr: Long = 0L,
+    val basePriceIdr: Long = 0L,
+    val adjustmentPriceIdr: Long = 0L,
+    val totalPriceIdr: Long = 0L,
+    val initialDurationMinutes: Int? = null,
+    val totalPlannedDurationMinutes: Int? = null,
+    val openBillingMaxMinutes: Int? = null,
+    val startedAtEpochMs: Long? = null,
+    val endedAtEpochMs: Long? = null,
+    val recoveryReason: String? = null,
+    val paymentMethod: PaymentMethod? = null,
+    val bootCount: Long = 0L,
+    val lastCommandId: String? = null
 ) {
     fun currentElapsedMs(nowElapsedRealtimeMs: Long): Long {
         val liveElapsed = if (status == SessionStatus.RUNNING || status == SessionStatus.WARNING) {
@@ -38,7 +54,16 @@ data class SessionState(
         revision = revision,
         finalized = finalized,
         endReason = endReason,
-        warningStage = warningStage
+        warningStage = warningStage,
+        sessionId = sessionId,
+        parentSessionId = parentSessionId,
+        packageName = packageName,
+        hourlyRateIdr = hourlyRateIdr,
+        totalPriceIdr = totalPriceIdr,
+        plannedDurationMinutes = totalPlannedDurationMinutes,
+        startedAtEpochMs = startedAtEpochMs,
+        endedAtEpochMs = endedAtEpochMs,
+        paymentMethod = paymentMethod
     )
 }
 
@@ -54,5 +79,20 @@ data class SessionSnapshot(
     val revision: Long,
     val finalized: Boolean,
     val endReason: SessionEndReason?,
-    val warningStage: WarningStage
+    val warningStage: WarningStage,
+    val sessionId: String? = null,
+    val parentSessionId: String? = null,
+    val packageName: String? = null,
+    val hourlyRateIdr: Long = 0L,
+    val totalPriceIdr: Long = 0L,
+    val plannedDurationMinutes: Int? = null,
+    val startedAtEpochMs: Long? = null,
+    val endedAtEpochMs: Long? = null,
+    val paymentMethod: PaymentMethod? = null
 )
+
+val SessionStatus.isFinal: Boolean
+    get() = this == SessionStatus.EXPIRED || this == SessionStatus.STOPPED
+
+val SessionStatus.isActiveRun: Boolean
+    get() = this == SessionStatus.RUNNING || this == SessionStatus.WARNING
