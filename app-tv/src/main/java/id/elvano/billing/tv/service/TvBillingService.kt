@@ -86,8 +86,9 @@ class TvBillingService : Service() {
                     overlay.previewActive
                 )
                 overlay.render(decision.mode, snapshot, deviceConfig.hudCorner)
-                if (decision.needsBringMainActivityToFront && snapshot.sessionId != null &&
-                    foregroundRequestedForSessions.add(snapshot.sessionId)) {
+                val finalizedSessionId = snapshot.sessionId
+                if (decision.needsBringMainActivityToFront && finalizedSessionId != null &&
+                    foregroundRequestedForSessions.add(finalizedSessionId)) {
                     startActivity(Intent(this@TvBillingService, id.elvano.billing.tv.MainActivity::class.java).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     })
