@@ -29,6 +29,7 @@ import id.elvano.billing.admin.network.PairedUnitConfig
 import id.elvano.billing.admin.network.UnitRuntimeState
 import id.elvano.billing.admin.network.UnitWsClient
 import id.elvano.billing.admin.security.PinHasher
+import id.elvano.billing.admin.ui.pairing.CameraQrPreview
 import id.elvano.billing.core.network.PairingPayloadCodec
 import id.elvano.billing.core.network.NsdDiscoveryClient
 import id.elvano.billing.core.ui.format.formatCountdown
@@ -311,6 +312,7 @@ private fun PairingScreen(onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("PAIRING UNIT", color = Color.White, fontSize = 24.sp); TextButton(onClick = onBack) { Text("Kembali") } }
         Text("Scan QR TV • Cari di WiFi (NSD) • Input Manual IP", color = Color.LightGray)
         OutlinedTextField(json, { json = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Tempel Teks JSON QR") })
+        CameraQrPreview(onQrDetected = { scanned -> json = scanned }, modifier = Modifier.fillMaxWidth().height(180.dp))
         Button(onClick = {
             val payload = PairingPayloadCodec.decode(json).getOrNull()
             if (payload == null) feedback = "JSON pairing tidak valid."
