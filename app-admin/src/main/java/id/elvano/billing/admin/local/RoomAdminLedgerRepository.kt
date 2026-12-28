@@ -38,12 +38,12 @@ class RoomAdminLedgerRepository(private val database: AdminBillingDatabase) : Ad
                 when {
                     latest == null -> dao.insertPaymentEvent(event(
                         sessionId, PaymentEventType.INITIAL_SETTLEMENT, method, null, s.totalPriceIdr,
-                        "TV_SNAPSHOT", LedgerIdempotencyPolicy.initialSnapshotKey(s.sessionId, method), clientId, nowEpochMs
+                        "TV_SNAPSHOT", LedgerIdempotencyPolicy.initialSnapshotKey(sessionId, method), clientId, nowEpochMs
                     ))
                     latest.paymentMethod != method && latest.source !in setOf("ADMIN_RESET", "ADMIN_MANUAL") -> {
                         val key = LedgerIdempotencyPolicy.snapshotUpdateKey(sessionId, s.revision, method)
                         if (latest.idempotencyKey != key) dao.insertPaymentEvent(event(
-                            s.sessionId, PaymentEventType.PAYMENT_METHOD_UPDATED, method, latest.paymentMethod,
+                            sessionId, PaymentEventType.PAYMENT_METHOD_UPDATED, method, latest.paymentMethod,
                             s.totalPriceIdr, "TV_SNAPSHOT", key, clientId, nowEpochMs
                         ))
                     }
