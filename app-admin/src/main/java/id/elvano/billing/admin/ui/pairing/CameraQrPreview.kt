@@ -1,13 +1,24 @@
 package id.elvano.billing.admin.ui.pairing
 
-import android.content.Context
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -19,12 +30,22 @@ import java.util.concurrent.Executors
 fun CameraQrPreview(onQrDetected: (String) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val activity = context as? ComponentActivity ?: return
+    var granted by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    if (!granted) {
+        Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }, modifier = modifier.fillMaxWidth()) {
+            Text("Izinkan Kamera untuk Scan QR")
+        }
+        return
+    }
+    val executor = remember { Executors.newSingleThreadExecutor() }
+    val providerFuture = remember(context) { ProcessCameraProvider.getInstance(context) }
     AndroidView(
-        modifier = modifier,
+        modifier = modifier.fillMaxWidth().height(180.dp),
         factory = { viewContext ->
             PreviewView(viewContext).also { previewView ->
-                val providerFuture = ProcessCameraProvider.getInstance(viewContext)
-                val executor = Executors.newSingleThreadExecutor()
                 providerFuture.addListener({
                     val provider = providerFuture.get()
                     val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
@@ -37,14 +58,13 @@ fun CameraQrPreview(onQrDetected: (String) -> Unit, modifier: Modifier = Modifie
                         provider.bindToLifecycle(activity, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
                     }
                 }, ContextCompat.getMainExecutor(viewContext))
-                previewView.tag = executor
             }
         }
     )
-    DisposableEffect(context) {
+    DisposableEffect(providerFuture, executor) {
         onDispose {
-            val executor = (context as? android.view.View)?.tag as? java.util.concurrent.ExecutorService
-            executor?.shutdown()
+            runCatching { providerFuture.get().unbindAll() }
+            executor.shutdown()
         }
     }
 }
