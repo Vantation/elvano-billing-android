@@ -26,11 +26,13 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
       - name: Setup JDK 17 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - name: Detect Gradle Wrapper
         id: wrapper
         run: |
@@ -42,15 +44,127 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
             echo "cmd=gradle" >> "$GITHUB_OUTPUT"
           fi
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ steps.wrapper.outputs.exists == 'true' && 'wrapper' || '8.10.2' }}
           cache-read-only: ${{ github.event_name == 'pull_request' && github.ref != 'refs/heads/main' }}
+
+      - name: Check Signing Secrets
+        id: signing
+        env:
+          HAS_B64: ${{ secrets.KEYSTORE_BASE64 != '' }}
+          HAS_STORE_PASS: ${{ secrets.KEYSTORE_PASSWORD != '' }}
+          HAS_ALIAS: ${{ secrets.KEY_ALIAS != '' }}
+          HAS_KEY_PASS: ${{ secrets.KEY_PASSWORD != '' }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref }}
+        shell: bash
+        run: |
+          missing=()
+          [ "$HAS_B64" = "true" ] || missing+=("KEYSTORE_BASE64")
+          [ "$HAS_STORE_PASS" = "true" ] || missing+=("KEYSTORE_PASSWORD")
+          [ "$HAS_ALIAS" = "true" ] || missing+=("KEY_ALIAS")
+          [ "$HAS_KEY_PASS" = "true" ] || missing+=("KEY_PASSWORD")
+
+          configured_count=$((4 - ${#missing[@]}))
+          if [ "$configured_count" -ne 0 ] && [ "$configured_count" -ne 4 ]; then
+            echo "::error::Signing secrets tidak lengkap. Secret yang belum disetel: ${missing[*]}"
+            exit 1
+          fi
+
+          if [ "$configured_count" -eq 0 ]; then
+            if { [ "$EVENT_NAME" = "push" ] && [ "$REF_NAME" = "refs/heads/main" ]; } || [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              echo "::error::Keempat GitHub Secrets signing wajib disetel: KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD."
+              exit 1
+            fi
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Signing secrets tidak tersedia pada event PR ini; APK akan memakai debug keystore sementara dan tidak boleh dipakai untuk update instalasi permanen."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "Permanent signing secrets are configured."
+          fi
+
+      - name: Decode Permanent Keystore
+        if: steps.signing.outputs.configured == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          KS_PATH="$RUNNER_TEMP/elvano-signing.jks"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 --decode > "$KS_PATH"
+          test -s "$KS_PATH"
+          keytool -list -keystore "$KS_PATH" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" > /dev/null
+          echo "KEYSTORE_PATH=$KS_PATH" >> "$GITHUB_ENV"
+
       - name: Run JVM unit tests
         run: ${{ steps.wrapper.outputs.cmd }} :core-protocol:test :core-network:testDebugUnitTest :app-tv:testDebugUnitTest :app-admin:testDebugUnitTest --no-daemon --stacktrace
+
       - name: Build Debug APKs
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          REQUIRE_PERMANENT_SIGNING: ${{ steps.signing.outputs.configured }}
         run: ${{ steps.wrapper.outputs.cmd }} :app-admin:assembleDebug :app-tv:assembleDebug --no-daemon --stacktrace
+
+      - name: Verify APK Signatures (apksigner)
+        if: steps.signing.outputs.configured == 'true'
+        env:
+          EXPECTED_CERT_SHA256: ${{ vars.EXPECTED_CERT_SHA256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_DIR="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          APKSIGNER="$(find "$SDK_DIR/build-tools" -maxdepth 2 -name apksigner -type f | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          ADMIN_APK="$(find app-admin/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f | sort | head -n 1)"
+          TV_APK="$(find app-tv/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f | sort | head -n 1)"
+          test -n "$ADMIN_APK"
+          test -n "$TV_APK"
+
+          verify_digest() {
+            local apk="$1"
+            local output
+            output="$("$APKSIGNER" verify --print-certs "$apk")"
+            printf '%s\n' "$output"
+            printf '%s\n' "$output" | sed -n 's/.*Signer #1 certificate SHA-256 digest: *//p' | head -n 1 | tr -d ': ' | tr '[:upper:]' '[:lower:]'
+          }
+
+          ADMIN_DIGEST="$(verify_digest "$ADMIN_APK" | tail -n 1)"
+          TV_DIGEST="$(verify_digest "$TV_APK" | tail -n 1)"
+          if [ -z "$ADMIN_DIGEST" ] || [ -z "$TV_DIGEST" ]; then
+            echo "::error::Tidak dapat membaca SHA-256 certificate digest dari APK."
+            exit 1
+          fi
+          if [ "$ADMIN_DIGEST" != "$TV_DIGEST" ]; then
+            echo "::error::Sertifikat APK admin dan TV berbeda."
+            exit 1
+          fi
+
+          EXPECTED_NORMALIZED="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ': ' | tr '[:upper:]' '[:lower:]')"
+          if [ -n "$EXPECTED_NORMALIZED" ] && [ "$ADMIN_DIGEST" != "$EXPECTED_NORMALIZED" ]; then
+            echo "::error::Certificate SHA-256 tidak cocok dengan vars.EXPECTED_CERT_SHA256."
+            exit 1
+          fi
+
+          {
+            echo "## APK signing verification"
+            echo ""
+            echo "- Admin APK: `$ADMIN_APK`"
+            echo "- TV APK: `$TV_APK`"
+            echo "- Shared certificate SHA-256: `$ADMIN_DIGEST`"
+            if [ -n "$EXPECTED_NORMALIZED" ]; then
+              echo "- Repository variable EXPECTED_CERT_SHA256: matched"
+            else
+              echo "- Repository variable EXPECTED_CERT_SHA256: not configured (optional)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload Admin HP Debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -58,6 +172,7 @@ jobs:
           path: app-admin/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
       - name: Upload Android TV Debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -65,6 +180,7 @@ jobs:
           path: app-tv/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
       - name: Upload test reports on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -75,3 +191,11 @@ jobs:
             **/build/test-results/**
           if-no-files-found: ignore
           retention-days: 7
+
+      # To build release APKs later, add :app-admin:assembleRelease :app-tv:assembleRelease
+      # to the build command, gated behind a workflow_dispatch boolean input if desired.
+
+      - name: Cleanup Temporary Keystore
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/elvano-signing.jks"

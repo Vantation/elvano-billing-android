@@ -18,6 +18,8 @@ Thumbs.db
 # Signing material and local secrets
 *.jks
 *.keystore
+*.p12
+*.b64
 secrets.properties
 keystore.properties
 
